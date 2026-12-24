@@ -1,0 +1,35 @@
+# Village Seva backend
+
+## API
+| Method | Path | Token | Use |
+|---|---|---|---|
+| POST | /api/devices | no | silent first-launch registration |
+| POST | /api/devices/recover | no | `{code}` restore on a new phone |
+| POST | /api/devices/refresh | yes | renew token |
+| GET | /api/services?lat&lng&radiusKm&category&q | no | browse, nearest first |
+| GET | /api/services/mine | yes | my posts |
+| POST / PUT / DELETE | /api/services[/{id}] | yes | manage my posts |
+| POST | /api/services/{id}/report | yes | report |
+| POST | /api/requests | yes | send request |
+| GET | /api/requests/sent, /incoming | yes | customer / provider lists |
+| PATCH | /api/requests/{id} | yes | `{status}` |
+| GET | /api/health | no | wake / check |
+
+## Deploy
+1. TiDB Cloud: create a free cluster in Singapore, run `CREATE DATABASE village_seva;`, copy host, user, password. Tables are created on first start.
+2. Push this folder to GitHub. Render: New > Web Service > the repo > Docker, region Singapore.
+3. Add the variables from `.env.example` in Render. Health check path: /api/health
+4. Vercel: deploy the React app with VITE_API_URL set to the Render URL; add the Vercel URL to ALLOWED_ORIGINS.
+
+Local run: set the variables in your terminal, then `mvn spring-boot:run` (Java 21).
+
+`ddl-auto=update` is convenient to start; it never removes or renames columns. Move to Flyway once real users have data.
+
+## APK (in the React project)
+    npm i @capacitor/core @capacitor/android
+    npm i -D @capacitor/cli
+    npx cap init "Village Seva" com.yourname.villageseva --web-dir=dist
+    npm run build && npx cap add android && npx cap sync && npx cap open android
+In android/app/src/main/AndroidManifest.xml add ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION permissions.
+In Android Studio: Build > Generate Signed App Bundle / APK. Keep the keystore file safe; updates need the same one.
+After any front-end change: `npm run build && npx cap sync`, raise versionCode, rebuild.
