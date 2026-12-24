@@ -12,7 +12,7 @@ import java.time.Instant;
 public class Device {
     @Id @GeneratedValue(strategy = GenerationType.UUID) public String id;
 
-    // Nullable for Firebase-authenticated accounts created after OTP login.
+    // Kept non-null for compatibility; Firebase-created users receive an opaque random hash.
     @Column(nullable = false, length = 64) public String recoveryHash;
 
     // Set only after the backend verifies a Firebase ID token.
