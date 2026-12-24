@@ -12,6 +12,6 @@ import java.time.Instant;
 public class Device {
     @Id @GeneratedValue(strategy = GenerationType.UUID) public String id;
     @Column(nullable = false, length = 64) public String recoveryHash;
-    @Column(unique = true, length = 128) public String firebaseUid;
+    @Column(length = 128) public String firebaseUid;
     public Instant createdAt = Instant.now();
 }
