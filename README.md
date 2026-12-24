@@ -24,6 +24,51 @@
 
 Local run: set the variables in your terminal, then `mvn spring-boot:run` (Java 21).
 
+## Firebase phone OTP authentication
+
+The React app verifies the SMS code with Firebase Phone Authentication. After OTP verification, it sends the resulting Firebase ID token to the backend:
+
+```http
+POST /api/auth/firebase
+Content-Type: application/json
+
+{
+  "idToken": "<Firebase ID token>",
+  "appToken": "<optional existing Village Seva app JWT>"
+}
+```
+
+The backend verifies the ID token with Firebase Admin (including revocation status), requires the verified `phone_number` claim, and returns the existing app JWT format:
+
+```json
+{
+  "token": "<Village Seva app JWT>",
+  "phoneNumber": "+91...",
+  "newAccount": false
+}
+```
+
+Send the returned `token` as `Authorization: Bearer <token>` for the existing protected APIs. If a valid pre-OTP app token is supplied during the first login, its device record is linked to the Firebase UID so existing posts and requests keep their current owner. Otherwise, a device record is created and subsequent logins with the same Firebase UID reuse it.
+
+### Render Firebase Admin configuration
+
+1. In Firebase Console > Project settings > Service accounts, generate a private-key JSON for the **Village Seva** Firebase project.
+2. Base64-encode the entire JSON file locally. For Windows PowerShell:
+
+   ```powershell
+   $json = Get-Content .\village-seva-firebase-adminsdk.json -Raw
+   $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+   [Convert]::ToBase64String($bytes) | Set-Clipboard
+   ```
+
+3. Add these Render environment variables to the Village Seva backend only:
+   - `FIREBASE_AUTH_ENABLED=true`
+   - `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64=<paste the base64 value>`
+
+Keep the service-account key private. Never commit it, put it in Vercel, or expose it in frontend variables. With Firebase auth disabled (the default), the backend continues to start and the endpoint returns 503 until the Render secrets are configured.
+
+The backend retains the existing device JWT authorization model; Firebase verifies the phone identity and is exchanged for that same application token. Do not remove the legacy device recovery endpoints until the frontend migration and existing-account recovery have been tested.
+
 ## Optional service photos
 
 Set `IMAGEKIT_PRIVATE_KEY` in the backend environment to enable uploads. Obtain it from the ImageKit dashboard under Developer > API Keys. Keep the key in the backend environment and restart the service after setting it. The frontend needs no ImageKit key. The upload response URL is saved with the post and loaded directly by the app. Posts without a photo use the category artwork. Images can be replaced or removed while editing a post. Maximum upload size is 5 MB.
