@@ -33,15 +33,16 @@ public class ServiceController {
             @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal price,
             @NotBlank @Size(max = 10) String unit,
             @Size(max = 200) String about,
-            Boolean available) {}
+            Boolean available,
+            @Size(max = 2048) @Pattern(regexp = "https://.+") String imageUrl) {}
 
     /** What others see. The owner's device id is never sent. */
     public record PostView(String id, String category, String title, String providerName, String phone,
                            String village, Double lat, Double lng, BigDecimal price, String unit, String about,
-                           boolean available, Double distanceKm) {
+                           boolean available, Double distanceKm, String imageUrl) {
         static PostView of(ServicePost p, Double km) {
             return new PostView(p.id, p.category, p.title, p.providerName, p.phone, p.village, p.lat, p.lng,
-                    p.price, p.unit, p.about, p.available, km == null ? null : Math.round(km * 10) / 10.0);
+                    p.price, p.unit, p.about, p.available, km == null ? null : Math.round(km * 10) / 10.0, p.imageUrl);
         }
     }
 
@@ -138,6 +139,7 @@ public class ServiceController {
         p.price = in.price();
         p.unit = in.unit();
         p.about = in.about();
+        p.imageUrl = in.imageUrl();
         p.available = in.available() == null || in.available();
         return PostView.of(posts.save(p), null);
     }

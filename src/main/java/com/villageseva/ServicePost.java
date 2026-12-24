@@ -19,6 +19,7 @@ public class ServicePost {
     @Column(precision = 10, scale = 2) public BigDecimal price;
     @Column(length = 10) public String unit;
     @Column(length = 200) public String about;
+    @Column(length = 2048) public String imageUrl;
     public boolean available = true;
     public boolean hidden = false;
     public Instant createdAt = Instant.now();

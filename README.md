@@ -9,6 +9,7 @@
 | GET | /api/services?lat&lng&radiusKm&category&q | no | browse, nearest first |
 | GET | /api/services/mine | yes | my posts |
 | POST / PUT / DELETE | /api/services[/{id}] | yes | manage my posts |
+| POST | /api/services/image | yes | upload optional JPEG, PNG or WebP as multipart field `file` |
 | POST | /api/services/{id}/report | yes | report |
 | POST | /api/requests | yes | send request |
 | GET | /api/requests/sent, /incoming | yes | customer / provider lists |
@@ -22,6 +23,10 @@
 4. Vercel: deploy the React app with VITE_API_URL set to the Render URL; add the Vercel URL to ALLOWED_ORIGINS.
 
 Local run: set the variables in your terminal, then `mvn spring-boot:run` (Java 21).
+
+## Optional service photos
+
+Set `IMAGEKIT_PRIVATE_KEY` in the backend environment to enable uploads. Obtain it from the ImageKit dashboard under Developer > API Keys. Keep the key in the backend environment and restart the service after setting it. The frontend needs no ImageKit key. The upload response URL is saved with the post and loaded directly by the app. Posts without a photo use the category artwork. Images can be replaced or removed while editing a post. Maximum upload size is 5 MB.
 
 `ddl-auto=update` is convenient to start; it never removes or renames columns. Move to Flyway once real users have data.
 
