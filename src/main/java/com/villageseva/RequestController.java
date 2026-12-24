@@ -6,19 +6,23 @@ import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/requests")
 public class RequestController {
     private final RequestRepo requests;
     private final PostRepo posts;
+    private final RequestEvents events;
 
-    public RequestController(RequestRepo requests, PostRepo posts) {
+    public RequestController(RequestRepo requests, PostRepo posts, RequestEvents events) {
         this.requests = requests;
         this.posts = posts;
+        this.events = events;
     }
 
     public record RequestInput(
@@ -61,7 +65,14 @@ public class RequestController {
         r.dropPlace = in.dropPlace();
         r.whenNeeded = in.whenNeeded();
         r.details = in.details();
-        return RequestView.of(requests.save(r));
+        ServiceRequest saved = requests.save(r);
+        events.changed(saved);
+        return RequestView.of(saved);
+    }
+
+    @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    SseEmitter events(@AuthenticationPrincipal String deviceId) {
+        return events.subscribe(deviceId);
     }
 
     @GetMapping("/sent")
@@ -88,6 +99,8 @@ public class RequestController {
         if (!provider && !customer)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That change is not allowed");
         r.status = in.status();
-        return RequestView.of(requests.save(r));
+        ServiceRequest saved = requests.save(r);
+        events.changed(saved);
+        return RequestView.of(saved);
     }
 }
