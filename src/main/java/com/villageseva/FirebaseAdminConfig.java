@@ -19,15 +19,16 @@ public class FirebaseAdminConfig {
 
     @Bean
     FirebaseApp villageSevaFirebaseApp(
-            @Value("${app.firebase.service-account-json-base64:}") String encodedServiceAccount) throws IOException {
-        if (encodedServiceAccount.isBlank()) {
+            @Value("${app.firebase.service-account-json-base64:}") String encodedServiceAccount,
+            @Value("${FIREBASE_PROJECT_ID:}") String projectId) throws IOException {
+        if (encodedServiceAccount.isBlank() || projectId.isBlank()) {
             throw new IllegalStateException(
-                    "FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 is required when FIREBASE_AUTH_ENABLED=true");
+                    "FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 and FIREBASE_PROJECT_ID are required when FIREBASE_AUTH_ENABLED=true");
         }
 
         byte[] json = Base64.getDecoder().decode(encodedServiceAccount.trim());
         GoogleCredentials credentials = GoogleCredentials.fromStream(new ByteArrayInputStream(json));
-        FirebaseOptions options = FirebaseOptions.builder().setCredentials(credentials).build();
+        FirebaseOptions options = FirebaseOptions.builder().setCredentials(credentials).setProjectId(projectId.trim()).build();
         return FirebaseApp.initializeApp(options, "village-seva");
     }
 
