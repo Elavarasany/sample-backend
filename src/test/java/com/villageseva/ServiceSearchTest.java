@@ -42,7 +42,7 @@ class ServiceSearchTest {
         add("Nearby", 0.0, -179.99);
         add("Far away", 0.0, 170.0);
         add("Unlocated", null, null);
-        var results = controller.search("JCB", null, 0.0, 179.99, 10);
+        var results = controller.search("JCB", null, 0.0, 179.99, 10, null, null, null, true, "recommended");
         assertEquals(2, results.size());
         assertEquals("Nearby", results.get(0).title());
         assertEquals(2.2, results.get(0).distanceKm());
@@ -53,8 +53,25 @@ class ServiceSearchTest {
     @Test
     void searchesWithoutLocationAndRejectsIncompleteCoordinates() {
         add("Tractor", 11.0, 78.0);
-        assertEquals(1, controller.search(null, "tractor", null, null, 15).size());
-        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 11.0, null, 15));
-        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 91.0, 78.0, 15));
+        assertEquals(1, controller.search(null, "tractor", null, null, 15, null, null, null, true, "recommended").size());
+        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 11.0, null, 15, null, null, null, true, "recommended"));
+        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 91.0, 78.0, 15, null, null, null, true, "recommended"));
+    }
+
+    @Test
+    void filtersAvailabilityAndPriceAndSortsResults() {
+        add("Expensive", null, null);
+        add("Cheap", null, null);
+        var cheap = posts.findAll().stream().filter(p -> p.title.equals("Cheap")).findFirst().orElseThrow();
+        cheap.price = BigDecimal.ONE;
+        cheap.available = false;
+        posts.save(cheap);
+        assertEquals(1, controller.search(null, null, null, null, 10, "Village", null, null, true, "priceLow").size());
+        var all = controller.search(null, null, null, null, 10, "Village", BigDecimal.ONE, BigDecimal.TEN, false, "priceLow");
+        assertEquals(2, all.size());
+        assertEquals("Cheap", all.get(0).title());
+        assertFalse(all.get(0).available());
+        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, null, null, 10,
+                null, BigDecimal.TEN, BigDecimal.ONE, true, "newest"));
     }
 }

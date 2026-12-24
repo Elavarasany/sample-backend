@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -51,8 +52,23 @@ public class ServiceController {
                           @RequestParam(required = false) String q,
                           @RequestParam(required = false) Double lat,
                           @RequestParam(required = false) Double lng,
-                          @RequestParam(defaultValue = "10") double radiusKm) {
+                          @RequestParam(defaultValue = "10") double radiusKm,
+                          @RequestParam(required = false) String village,
+                          @RequestParam(required = false) BigDecimal minPrice,
+                          @RequestParam(required = false) BigDecimal maxPrice,
+                          @RequestParam(defaultValue = "true") boolean availableOnly,
+                          @RequestParam(defaultValue = "recommended") String sort) {
         validatePosition(lat, lng);
+        if ((minPrice != null && minPrice.signum() < 0) || (maxPrice != null && maxPrice.signum() < 0)
+                || (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid price range");
+        Sort order = switch (sort) {
+            case "recommended", "newest" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            case "priceLow" -> Sort.by(Sort.Direction.ASC, "price").and(Sort.by(Sort.Direction.DESC, "createdAt"));
+            case "priceHigh" -> Sort.by(Sort.Direction.DESC, "price").and(Sort.by(Sort.Direction.DESC, "createdAt"));
+            case "name" -> Sort.by(Sort.Direction.ASC, "title");
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown sort option");
+        };
         if (!Double.isFinite(radiusKm))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid radius");
         boolean gps = lat != null;
@@ -72,12 +88,16 @@ public class ServiceController {
         String like = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
         String cat = category == null || category.isBlank() ? null : category;
 
-        return posts.search(cat, like, minLat, maxLat, minLng, maxLng, wrapLng, PageRequest.of(0, 200))
+        String villageLike = village == null || village.isBlank() ? null : "%" + village.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+        var results = posts.search(cat, like, villageLike, minPrice, maxPrice, availableOnly,
+                        minLat, maxLat, minLng, maxLng, wrapLng, PageRequest.of(0, 200, order))
                 .stream()
                 .filter(p -> !gps || p.lat == null || p.lng == null || km(lat, lng, p.lat, p.lng) <= radius)
                 .map(p -> PostView.of(p, gps && p.lat != null && p.lng != null ? km(lat, lng, p.lat, p.lng) : null))
-                .sorted(Comparator.comparing(PostView::distanceKm, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
+        if (sort.equals("recommended") && gps)
+            return results.stream().sorted(Comparator.comparing(PostView::distanceKm, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        return results;
     }
 
     @GetMapping("/mine")
@@ -98,6 +118,16 @@ public class ServiceController {
     @PutMapping("/{id}")
     PostView update(@AuthenticationPrincipal String deviceId, @PathVariable String id, @Valid @RequestBody PostInput in) {
         return save(own(id, deviceId), in);
+    }
+
+    public record AvailabilityInput(@NotNull Boolean available) {}
+
+    @PatchMapping("/{id}/availability")
+    PostView availability(@AuthenticationPrincipal String deviceId, @PathVariable String id,
+                          @Valid @RequestBody AvailabilityInput in) {
+        ServicePost post = own(id, deviceId);
+        post.available = in.available();
+        return PostView.of(posts.save(post), null);
     }
 
     @DeleteMapping("/{id}")
