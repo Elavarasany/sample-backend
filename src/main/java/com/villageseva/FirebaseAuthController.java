@@ -4,9 +4,13 @@ import com.google.firebase.auth.FirebaseToken;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -82,6 +86,7 @@ public class FirebaseAuthController {
             device = linkedDevice;
         } else {
             device = new Device();
+            device.recoveryHash = newRecoveryHash();
         }
 
         boolean newUser = linkedDevice == null;
@@ -90,5 +95,16 @@ public class FirebaseAuthController {
         device = devices.save(device);
 
         return new FirebaseLoginResponse(jwt.create(device.id), device.id, phoneNumber, newUser);
+    }
+
+    // Keep the existing NOT NULL recovery_hash schema compatible. This random hash is
+    // never disclosed, so it cannot be used as a recovery code.
+    private static String newRecoveryHash() {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
