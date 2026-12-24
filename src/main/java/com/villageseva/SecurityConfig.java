@@ -41,7 +41,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/services/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/services", "/api/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/devices", "/api/devices/recover").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/devices", "/api/devices/recover", "/api/auth/firebase").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new RateLimit(), UsernamePasswordAuthenticationFilter.class)
@@ -93,9 +93,9 @@ public class SecurityConfig {
                 throws ServletException, IOException {
             long now = System.currentTimeMillis() / 60_000;
             if (now != minute) { hits.clear(); minute = now; }
-            String kind = req.getRequestURI().startsWith("/api/devices") ? "device"
+            String kind = req.getRequestURI().startsWith("/api/devices") || req.getRequestURI().equals("/api/auth/firebase") ? "auth"
                     : req.getMethod().equals("GET") || req.getMethod().equals("OPTIONS") ? "read" : "write";
-            int limit = kind.equals("device") ? 10 : kind.equals("write") ? 30 : 200;
+            int limit = kind.equals("auth") ? 10 : kind.equals("write") ? 30 : 200;
             if (hits.merge(req.getRemoteAddr() + kind, 1, Integer::sum) > limit) {
                 res.setStatus(429);
                 return;

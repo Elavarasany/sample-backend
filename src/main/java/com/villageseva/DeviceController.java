@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -18,10 +19,15 @@ public class DeviceController {
     private final SecureRandom random = new SecureRandom();
     private final DeviceRepo devices;
     private final JwtService jwt;
+    private final boolean firebaseAuthEnabled;
 
-    public DeviceController(DeviceRepo devices, JwtService jwt) {
+    public DeviceController(
+            DeviceRepo devices,
+            JwtService jwt,
+            @Value("${app.firebase.enabled:false}") boolean firebaseAuthEnabled) {
         this.devices = devices;
         this.jwt = jwt;
+        this.firebaseAuthEnabled = firebaseAuthEnabled;
     }
 
     public record Recover(String code) {}
@@ -32,6 +38,9 @@ public class DeviceController {
     /** First app launch: silent, no user input. */
     @PostMapping("/devices")
     Map<String, String> create() {
+        if (firebaseAuthEnabled) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sign in with your mobile number");
+        }
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 12; i++) code.append(CHARS.charAt(random.nextInt(CHARS.length())));
         Device d = new Device();
@@ -46,6 +55,9 @@ public class DeviceController {
         String code = body.code() == null ? "" : body.code().trim().toUpperCase();
         Device d = devices.findByRecoveryHash(hash(code))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Code not found"));
+        if (d.firebaseUid != null && !d.firebaseUid.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account uses mobile OTP. Sign in with your verified number.");
+        }
         return Map.of("token", jwt.create(d.id));
     }
 
