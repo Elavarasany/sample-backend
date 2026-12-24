@@ -3,9 +3,10 @@
 ## API
 | Method | Path | Token | Use |
 |---|---|---|---|
-| POST | /api/devices | no | silent first-launch registration |
-| POST | /api/devices/recover | no | `{code}` restore on a new phone |
+| POST | /api/devices | no | legacy anonymous first-launch registration (temporary) |
+| POST | /api/devices/recover | no | legacy `{code}` restore (temporary) |
 | POST | /api/devices/refresh | yes | renew token |
+| POST | /api/auth/firebase | no | verify Firebase Phone Auth ID token and exchange it for the app JWT |
 | GET | /api/services?lat&lng&radiusKm&category&q | no | browse, nearest first |
 | GET | /api/services/mine | yes | my posts |
 | POST / PUT / DELETE | /api/services[/{id}] | yes | manage my posts |
@@ -15,6 +16,15 @@
 | GET | /api/requests/sent, /incoming | yes | customer / provider lists |
 | PATCH | /api/requests/{id} | yes | `{status}` |
 | GET | /api/health | no | wake / check |
+
+## Firebase Phone Authentication
+
+1. Create/use the Firebase project whose console display name is `villageseva` and enable **Authentication > Phone**. Configure the SMS region policy for the countries you support.
+2. In Firebase Project settings > Service accounts, generate a service-account JSON key for that same Firebase project.
+3. In Render, add `FIREBASE_SERVICE_ACCOUNT_JSON` and paste the complete service-account JSON as the secret value. Never commit this JSON or put it in the Vite frontend. The Admin SDK reads the project ID from the service-account credentials; Firebase display name and project ID are separate.
+4. After the frontend completes Firebase OTP verification, POST `{ "idToken": "<Firebase ID token>", "existingToken": "<optional current Village Seva app JWT>" }` to `/api/auth/firebase`. `existingToken` links the current anonymous device record to the verified Firebase UID so existing posts are preserved. The response contains the Village Seva app `token`, `deviceId`, `phoneNumber`, and `newUser` flag. Continue sending the returned app token as `Authorization: Bearer <token>` to existing APIs.
+5. The backend accepts only Firebase ID tokens whose sign-in provider is `phone` and whose verified phone number is present. It never trusts a phone number or role supplied by the client. New accounts have no elevated role.
+6. During migration, old `/api/devices` and `/api/devices/recover` routes remain enabled for the currently deployed frontend. Once the frontend has been switched to Firebase login and verified, set `ALLOW_LEGACY_DEVICE_LOGIN=false` in Render. Those two legacy routes will then return HTTP 410. Do not leave anonymous registration enabled after the OTP cutover.
 
 ## Deploy
 1. TiDB Cloud: create a free cluster in Singapore, run `CREATE DATABASE village_seva;`, copy host, user, password. Tables are created on first start.
