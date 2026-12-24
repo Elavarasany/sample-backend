@@ -43,7 +43,7 @@ public class ServiceController {
                            boolean available, Double distanceKm, String imageUrl) {
         static PostView of(ServicePost p, Double km) {
             return new PostView(p.id, p.category, p.title, p.providerName, p.phone, p.village, p.lat, p.lng,
-                    p.price, p.unit, p.about, p.available, km == null ? null : Math.round(km * 10) / 10.0, p.imageUrl);
+                    p.price, p.unit, p.about, p.available, km, p.imageUrl);
         }
     }
 

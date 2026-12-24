@@ -45,7 +45,7 @@ class ServiceSearchTest {
         var results = controller.search("JCB", null, 0.0, 179.99, 10, null, null, null, true, "recommended");
         assertEquals(2, results.size());
         assertEquals("Nearby", results.get(0).title());
-        assertEquals(2.2, results.get(0).distanceKm());
+        assertEquals(2.22, results.get(0).distanceKm(), 0.01);
         assertEquals("Unlocated", results.get(1).title());
         assertNull(results.get(1).distanceKm());
     }
