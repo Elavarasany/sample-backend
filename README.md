@@ -63,6 +63,7 @@ Send the returned `token` as `Authorization: Bearer <token>` for the existing pr
 
 3. Add these Render environment variables to the Village Seva backend only:
    - `FIREBASE_AUTH_ENABLED=true`
+   - `FIREBASE_PROJECT_ID=<Project ID shown in Firebase Console > Project settings > General>`
    - `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64=<paste the base64 value>`
 
 Keep the service-account key private. Never commit it, put it in Vercel, or expose it in frontend variables. With Firebase auth disabled (the default), the backend continues to start and the endpoint returns 503 until the Render secrets are configured.
