@@ -68,7 +68,7 @@ Send the returned `token` as `Authorization: Bearer <token>` for the existing pr
 
 Keep the service-account key private. Never commit it, put it in Vercel, or expose it in frontend variables. With Firebase auth disabled (the default), the backend continues to start and the endpoint returns 503 until the Render secrets are configured.
 
-The backend retains the existing device JWT authorization model; Firebase verifies the phone identity and is exchanged for that same application token. Do not remove the legacy device recovery endpoints until the frontend migration and existing-account recovery have been tested.
+The backend retains the existing device JWT authorization model; Firebase verifies the phone identity and is exchanged for that same application token. Once Firebase auth is enabled, silent anonymous device registration is blocked. Recovery codes remain usable only for accounts not yet linked to Firebase, allowing a legacy installation to recover once and then link during OTP login. A Firebase-linked account must use OTP; its old recovery code is rejected.
 
 ## Optional service photos
 
