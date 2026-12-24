@@ -41,7 +41,7 @@ public class ServiceController {
                            boolean available, Double distanceKm) {
         static PostView of(ServicePost p, Double km) {
             return new PostView(p.id, p.category, p.title, p.providerName, p.phone, p.village, p.lat, p.lng,
-                    p.price, p.unit, p.about, p.available, km);
+                    p.price, p.unit, p.about, p.available, km == null ? null : Math.round(km * 10) / 10.0);
         }
     }
 
@@ -51,18 +51,30 @@ public class ServiceController {
                           @RequestParam(required = false) Double lat,
                           @RequestParam(required = false) Double lng,
                           @RequestParam(defaultValue = "10") double radiusKm) {
-        boolean gps = lat != null && lng != null;
+        validatePosition(lat, lng);
+        if (!Double.isFinite(radiusKm))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid radius");
+        boolean gps = lat != null;
         double radius = Math.clamp(radiusKm, 1.0, 100.0);
-        double dLat = gps ? radius / 111.0 : 180;
-        double dLng = gps ? radius / (111.0 * Math.max(0.1, Math.cos(Math.toRadians(lat)))) : 360;
-        double cLat = gps ? lat : 0, cLng = gps ? lng : 0;
+        double angular = radius / 6371.0;
+        double dLat = Math.toDegrees(angular);
+        double minLat = gps ? Math.max(-90, lat - dLat) : -90;
+        double maxLat = gps ? Math.min(90, lat + dLat) : 90;
+        double minLng = -180, maxLng = 180;
+        boolean wrapLng = false;
+        if (gps && minLat > -90 && maxLat < 90) {
+            double dLng = Math.toDegrees(Math.asin(Math.min(1, Math.sin(angular) / Math.cos(Math.toRadians(lat)))));
+            minLng = normalizeLongitude(lng - dLng);
+            maxLng = normalizeLongitude(lng + dLng);
+            wrapLng = minLng > maxLng;
+        }
         String like = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
         String cat = category == null || category.isBlank() ? null : category;
 
-        return posts.search(cat, like, cLat - dLat, cLat + dLat, cLng - dLng, cLng + dLng, PageRequest.of(0, 200))
+        return posts.search(cat, like, minLat, maxLat, minLng, maxLng, wrapLng, PageRequest.of(0, 200))
                 .stream()
+                .filter(p -> !gps || p.lat == null || p.lng == null || km(lat, lng, p.lat, p.lng) <= radius)
                 .map(p -> PostView.of(p, gps && p.lat != null && p.lng != null ? km(lat, lng, p.lat, p.lng) : null))
-                .filter(v -> v.distanceKm() == null || v.distanceKm() <= radius)
                 .sorted(Comparator.comparing(PostView::distanceKm, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
     }
@@ -115,6 +127,7 @@ public class ServiceController {
     }
 
     private PostView save(ServicePost p, PostInput in) {
+        validatePosition(in.lat(), in.lng());
         p.category = in.category();
         p.title = in.title().trim();
         p.providerName = in.providerName().trim();
@@ -129,10 +142,20 @@ public class ServiceController {
         return PostView.of(posts.save(p), null);
     }
 
+    private static void validatePosition(Double lat, Double lng) {
+        if ((lat == null) != (lng == null) || (lat != null &&
+                (!Double.isFinite(lat) || !Double.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide a valid latitude and longitude together");
+    }
+
+    private static double normalizeLongitude(double lng) {
+        return ((lng + 180) % 360 + 360) % 360 - 180;
+    }
+
     private static double km(double lat1, double lng1, double lat2, double lng2) {
         double a = Math.pow(Math.sin(Math.toRadians(lat2 - lat1) / 2), 2)
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.pow(Math.sin(Math.toRadians(lng2 - lng1) / 2), 2);
-        return Math.round(12742 * Math.asin(Math.sqrt(a)) * 10) / 10.0;
+        return 12742 * Math.asin(Math.sqrt(Math.clamp(a, 0, 1)));
     }
 }

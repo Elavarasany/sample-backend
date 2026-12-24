@@ -1,0 +1,60 @@
+package com.villageseva;
+
+import java.math.BigDecimal;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:search;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.jwt.secret=local-test-placeholder-12345678901234567890123456789012"
+})
+class ServiceSearchTest {
+    @Autowired PostRepo posts;
+    @Autowired ServiceController controller;
+
+    @BeforeEach
+    void clear() { posts.deleteAll(); }
+
+    private void add(String title, Double lat, Double lng) {
+        ServicePost post = new ServicePost();
+        post.deviceId = "test";
+        post.category = "JCB";
+        post.title = title;
+        post.providerName = "Provider";
+        post.phone = "9876543210";
+        post.village = "Village";
+        post.price = BigDecimal.TEN;
+        post.unit = "hr";
+        post.lat = lat;
+        post.lng = lng;
+        posts.save(post);
+    }
+
+    @Test
+    void findsNearbyPostsAcrossDateLineAndIncludesUnlocatedPosts() {
+        add("Nearby", 0.0, -179.99);
+        add("Far away", 0.0, 170.0);
+        add("Unlocated", null, null);
+        var results = controller.search("JCB", null, 0.0, 179.99, 10);
+        assertEquals(2, results.size());
+        assertEquals("Nearby", results.get(0).title());
+        assertEquals(2.2, results.get(0).distanceKm());
+        assertEquals("Unlocated", results.get(1).title());
+        assertNull(results.get(1).distanceKm());
+    }
+
+    @Test
+    void searchesWithoutLocationAndRejectsIncompleteCoordinates() {
+        add("Tractor", 11.0, 78.0);
+        assertEquals(1, controller.search(null, "tractor", null, null, 15).size());
+        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 11.0, null, 15));
+        assertThrows(ResponseStatusException.class, () -> controller.search(null, null, 91.0, 78.0, 15));
+    }
+}

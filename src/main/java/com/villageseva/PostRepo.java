@@ -17,9 +17,13 @@ public interface PostRepo extends JpaRepository<ServicePost, String> {
         where p.available = true and p.hidden = false
           and (:category is null or p.category = :category)
           and (:q is null or lower(p.title) like :q or lower(p.providerName) like :q or lower(p.village) like :q)
-          and (p.lat is null or (p.lat between :minLat and :maxLat and p.lng between :minLng and :maxLng))
+          and (p.lat is null or p.lng is null or
+               (p.lat between :minLat and :maxLat and
+                ((:wrapLng = false and p.lng between :minLng and :maxLng) or
+                 (:wrapLng = true and (p.lng >= :minLng or p.lng <= :maxLng)))))
         order by p.createdAt desc""")
     List<ServicePost> search(@Param("category") String category, @Param("q") String q,
                              @Param("minLat") double minLat, @Param("maxLat") double maxLat,
-                             @Param("minLng") double minLng, @Param("maxLng") double maxLng, Pageable page);
+                             @Param("minLng") double minLng, @Param("maxLng") double maxLng,
+                             @Param("wrapLng") boolean wrapLng, Pageable page);
 }
