@@ -102,11 +102,15 @@ public class PhoneOtpService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request a new OTP first"));
         Instant now = Instant.now();
         if (!now.isBefore(otp.expiresAt)) {
-            otps.delete(otp);
+            otp.codeHash = "";
+            otp.expiresAt = Instant.EPOCH;
+            otps.save(otp);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "OTP expired. Request a new one");
         }
         if (otp.attempts >= MAX_ATTEMPTS) {
-            otps.delete(otp);
+            otp.codeHash = "";
+            otp.expiresAt = Instant.EPOCH;
+            otps.save(otp);
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect attempts. Request a new OTP");
         }
 
@@ -114,11 +118,17 @@ public class PhoneOtpService {
         if (!MessageDigest.isEqual(otp.codeHash.getBytes(StandardCharsets.US_ASCII),
                 submittedHash.getBytes(StandardCharsets.US_ASCII))) {
             otp.attempts++;
-            if (otp.attempts >= MAX_ATTEMPTS) otps.delete(otp);
-            else otps.save(otp);
+            if (otp.attempts >= MAX_ATTEMPTS) {
+                otp.codeHash = "";
+                otp.expiresAt = Instant.EPOCH;
+            }
+            otps.save(otp);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incorrect OTP");
         }
-        otps.delete(otp);
+        otp.codeHash = "";
+        otp.expiresAt = Instant.EPOCH;
+        otp.attempts = 0;
+        otps.save(otp);
 
         Device device = devices.findByPhoneNumber(phoneNumber).orElse(null);
         if (device == null && currentDeviceId != null) {
