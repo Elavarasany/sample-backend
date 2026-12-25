@@ -3,6 +3,8 @@ package com.villageseva;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,6 +13,10 @@ public interface PostRepo extends JpaRepository<ServicePost, String> {
     List<ServicePost> findByDeviceIdOrderByCreatedAtDesc(String deviceId);
     Optional<ServicePost> findByIdAndDeviceId(String id, String deviceId);
     long countByDeviceId(String deviceId);
+
+    @Modifying
+    @org.springframework.data.jpa.repository.Query("update ServicePost p set p.deviceId = :target where p.deviceId = :source")
+    int reassignDeviceId(@Param("source") String source, @Param("target") String target);
 
     @Query("""
         select p from ServicePost p

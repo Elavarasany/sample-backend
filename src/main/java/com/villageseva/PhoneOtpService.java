@@ -21,15 +21,13 @@ import org.springframework.http.HttpStatus;
 @Service
 public class PhoneOtpService {
     private static final Duration OTP_TTL = Duration.ofMinutes(5);
+    private static final Duration CHALLENGE_TTL = Duration.ofMinutes(10);
     private static final Duration RESEND_DELAY = Duration.ofSeconds(60);
     private static final Duration REQUEST_WINDOW = Duration.ofHours(1);
     private static final int MAX_REQUESTS_PER_HOUR = 5;
     private static final int MAX_ATTEMPTS = 5;
-    private static final String CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private final PhoneOtpRepo otps;
-    private final DeviceRepo devices;
-    private final JwtService jwt;
     private final RestClient http = RestClient.create();
     private final SecureRandom random = new SecureRandom();
     private final String apiKey;
@@ -37,23 +35,18 @@ public class PhoneOtpService {
 
     public PhoneOtpService(
             PhoneOtpRepo otps,
-            DeviceRepo devices,
-            JwtService jwt,
             @Value("${app.textbee.api-key:}") String apiKey,
             @Value("${app.jwt.secret}") String hashSecret) {
         this.otps = otps;
-        this.devices = devices;
-        this.jwt = jwt;
         this.apiKey = apiKey;
         this.hashSecret = hashSecret;
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public void send(String phoneNumber) {
+    public void send(String phoneNumber, String purpose) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "OTP service is not configured");
         }
-
         Instant now = Instant.now();
         PhoneOtp otp = otps.findById(phoneNumber).orElseGet(() -> {
             PhoneOtp fresh = new PhoneOtp();
@@ -66,7 +59,6 @@ public class PhoneOtpService {
             fresh.codeHash = "";
             return fresh;
         });
-
         if (now.isBefore(otp.lastSentAt.plus(RESEND_DELAY))) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait before requesting another OTP");
         }
@@ -79,11 +71,14 @@ public class PhoneOtpService {
         }
 
         String code = String.format("%06d", random.nextInt(1_000_000));
-        otp.codeHash = hash(phoneNumber + ":" + code + ":" + hashSecret);
+        otp.codeHash = hash(phoneNumber + ":" + purpose + ":" + code + ":" + hashSecret);
         otp.expiresAt = now.plus(OTP_TTL);
         otp.lastSentAt = now;
         otp.requestCount++;
         otp.attempts = 0;
+        otp.purpose = purpose;
+        otp.verifiedPurpose = null;
+        otp.verifiedAt = null;
         otps.save(otp);
 
         String message = "Your Village Seva verification code is " + code + ". It expires in 5 minutes. Do not share this code.";
@@ -97,30 +92,29 @@ public class PhoneOtpService {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException providerError) {
-            // Keep the request counter, but don't strand the user behind a cooldown
-            // or leave a code active when TextBee did not accept the SMS request.
             otp.codeHash = "";
             otp.expiresAt = Instant.EPOCH;
             otp.lastSentAt = now.minus(RESEND_DELAY);
             otp.requestCount = Math.max(0, otp.requestCount - 1);
+            otp.purpose = null;
             otps.save(otp);
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "The SMS provider could not accept the OTP request. Please try again.",
-                    providerError);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "The SMS provider could not accept the OTP request. Please try again.", providerError);
         }
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public Map<String, String> verify(String phoneNumber, String code, String currentDeviceId) {
+    public void verify(String phoneNumber, String code, String purpose) {
         PhoneOtp otp = otps.findById(phoneNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request a new OTP first"));
         Instant now = Instant.now();
-        if (!now.isBefore(otp.expiresAt)) {
+        if (!purpose.equals(otp.purpose) || !now.isBefore(otp.expiresAt)) {
             otp.codeHash = "";
             otp.expiresAt = Instant.EPOCH;
+            otp.verifiedPurpose = null;
+            otp.verifiedAt = null;
             otps.save(otp);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "OTP expired. Request a new one");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "OTP expired or invalid. Request a new one");
         }
         if (otp.attempts >= MAX_ATTEMPTS) {
             otp.codeHash = "";
@@ -128,8 +122,7 @@ public class PhoneOtpService {
             otps.save(otp);
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect attempts. Request a new OTP");
         }
-
-        String submittedHash = hash(phoneNumber + ":" + code + ":" + hashSecret);
+        String submittedHash = hash(phoneNumber + ":" + purpose + ":" + code + ":" + hashSecret);
         if (!MessageDigest.isEqual(otp.codeHash.getBytes(StandardCharsets.US_ASCII),
                 submittedHash.getBytes(StandardCharsets.US_ASCII))) {
             otp.attempts++;
@@ -143,29 +136,23 @@ public class PhoneOtpService {
         otp.codeHash = "";
         otp.expiresAt = Instant.EPOCH;
         otp.attempts = 0;
+        otp.verifiedPurpose = purpose;
+        otp.verifiedAt = now;
         otps.save(otp);
-
-        Device device = devices.findByPhoneNumber(phoneNumber).orElse(null);
-        if (device == null && currentDeviceId != null) {
-            Device current = devices.findById(currentDeviceId).orElse(null);
-            if (current != null && (current.phoneNumber == null || current.phoneNumber.equals(phoneNumber))) {
-                current.phoneNumber = phoneNumber;
-                device = devices.save(current);
-            }
-        }
-        if (device == null) {
-            device = new Device();
-            device.phoneNumber = phoneNumber;
-            device.recoveryHash = randomRecoveryHash();
-            device = devices.save(device);
-        }
-        return Map.of("token", jwt.create(device.id), "phoneNumber", phoneNumber);
     }
 
-    private String randomRecoveryHash() {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
+    @Transactional
+    public void consumeVerified(String phoneNumber, String purpose) {
+        PhoneOtp otp = otps.findById(phoneNumber)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verify your mobile number first"));
+        if (!purpose.equals(otp.verifiedPurpose) || otp.verifiedAt == null
+                || Instant.now().isAfter(otp.verifiedAt.plus(CHALLENGE_TTL))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mobile verification expired. Request a new OTP");
+        }
+        otp.verifiedPurpose = null;
+        otp.verifiedAt = null;
+        otp.purpose = null;
+        otps.save(otp);
     }
 
     private static String hash(String value) {
