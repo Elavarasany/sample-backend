@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
@@ -86,14 +87,28 @@ public class PhoneOtpService {
         otps.save(otp);
 
         String message = "Your Village Seva verification code is " + code + ". It expires in 5 minutes. Do not share this code.";
-        http.post()
-                .uri("https://api.textbee.dev/api/v1/gateway/send-sms")
-                .header("x-api-key", apiKey)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("recipients", List.of(phoneNumber), "message", message))
-                .retrieve()
-                .toBodilessEntity();
+        try {
+            http.post()
+                    .uri("https://api.textbee.dev/api/v1/gateway/send-sms")
+                    .header("x-api-key", apiKey)
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("recipients", List.of(phoneNumber), "message", message))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException providerError) {
+            // Keep the request counter, but don't strand the user behind a cooldown
+            // or leave a code active when TextBee did not accept the SMS request.
+            otp.codeHash = "";
+            otp.expiresAt = Instant.EPOCH;
+            otp.lastSentAt = now.minus(RESEND_DELAY);
+            otp.requestCount = Math.max(0, otp.requestCount - 1);
+            otps.save(otp);
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "The SMS provider could not accept the OTP request. Please try again.",
+                    providerError);
+        }
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
