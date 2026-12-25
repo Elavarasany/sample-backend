@@ -47,7 +47,7 @@ public class PhoneOtpService {
         this.hashSecret = hashSecret;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public void send(String phoneNumber) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "OTP service is not configured");
@@ -96,7 +96,7 @@ public class PhoneOtpService {
                 .toBodilessEntity();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public Map<String, String> verify(String phoneNumber, String code, String currentDeviceId) {
         PhoneOtp otp = otps.findById(phoneNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request a new OTP first"));
