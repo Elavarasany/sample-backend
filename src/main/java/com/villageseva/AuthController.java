@@ -21,14 +21,21 @@ public class AuthController {
     private final PhoneOtpService otps;
     private final JwtService jwt;
     private final ProfileRepo profiles;
+    private final PostRepo posts;
+    private final RequestRepo requests;
+    private final ReportRepo reports;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final SecureRandom random = new SecureRandom();
 
-    public AuthController(DeviceRepo devices, PhoneOtpService otps, JwtService jwt, ProfileRepo profiles) {
+    public AuthController(DeviceRepo devices, PhoneOtpService otps, JwtService jwt, ProfileRepo profiles,
+                          PostRepo posts, RequestRepo requests, ReportRepo reports) {
         this.devices = devices;
         this.otps = otps;
         this.jwt = jwt;
         this.profiles = profiles;
+        this.posts = posts;
+        this.requests = requests;
+        this.reports = reports;
     }
 
     public record PhoneInput(
@@ -83,6 +90,9 @@ public class AuthController {
         }
         device.passwordHash = passwords.encode(in.password());
         Device saved = devices.save(device);
+        if (currentDeviceId != null && !currentDeviceId.equals(saved.id)) {
+            migrateGuestData(currentDeviceId, saved.id);
+        }
         if ((in.name() != null && !in.name().isBlank()) || (in.village() != null && !in.village().isBlank())
                 || (in.landmark() != null && !in.landmark().isBlank())) {
             if (!profiles.existsById(saved.id)) {
@@ -130,6 +140,39 @@ public class AuthController {
         device.passwordHash = passwords.encode(in.password());
         devices.save(device);
         return Map.of("message", "Password reset successfully");
+    }
+
+    /** Merge any pre-verification guest records only after the phone has been OTP-verified. */
+    private void migrateGuestData(String sourceId, String targetId) {
+        Device source = devices.findById(sourceId).orElse(null);
+        if (source == null || (source.phoneNumber != null && !source.phoneNumber.isBlank())) return;
+
+        posts.reassignDeviceId(sourceId, targetId);
+        requests.reassignCustomer(sourceId, targetId);
+        requests.reassignProvider(sourceId, targetId);
+        for (Report report : reports.findByDeviceId(sourceId)) {
+            if (reports.existsByPostIdAndDeviceId(report.postId, targetId)) {
+                reports.delete(report);
+            } else {
+                report.deviceId = targetId;
+                reports.save(report);
+            }
+        }
+
+        DeviceProfile guestProfile = profiles.findById(sourceId).orElse(null);
+        if (guestProfile != null) {
+            DeviceProfile accountProfile = profiles.findById(targetId).orElse(null);
+            if (accountProfile == null) {
+                guestProfile.deviceId = targetId;
+                profiles.save(guestProfile);
+            } else {
+                if (accountProfile.name == null || accountProfile.name.isBlank()) accountProfile.name = guestProfile.name;
+                if (accountProfile.village == null || accountProfile.village.isBlank()) accountProfile.village = guestProfile.village;
+                if (accountProfile.landmark == null || accountProfile.landmark.isBlank()) accountProfile.landmark = guestProfile.landmark;
+                profiles.save(accountProfile);
+                profiles.delete(guestProfile);
+            }
+        }
     }
 
     private Map<String, String> session(Device device) {
