@@ -17,10 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class ServiceController {
     private final PostRepo posts;
     private final ReportRepo reports;
+    private final DeviceRepo devices;
 
-    public ServiceController(PostRepo posts, ReportRepo reports) {
+    public ServiceController(PostRepo posts, ReportRepo reports, DeviceRepo devices) {
         this.posts = posts;
         this.reports = reports;
+        this.devices = devices;
     }
 
     public record PostInput(
@@ -102,12 +104,14 @@ public class ServiceController {
 
     @GetMapping("/mine")
     List<PostView> mine(@AuthenticationPrincipal String deviceId) {
+        VerifiedDevice.require(devices, deviceId);
         return posts.findByDeviceIdOrderByCreatedAtDesc(deviceId).stream().map(p -> PostView.of(p, null)).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     PostView create(@AuthenticationPrincipal String deviceId, @Valid @RequestBody PostInput in) {
+        VerifiedDevice.require(devices, deviceId);
         if (posts.countByDeviceId(deviceId) >= 10)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can have up to 10 posts");
         ServicePost p = new ServicePost();
@@ -117,6 +121,7 @@ public class ServiceController {
 
     @PutMapping("/{id}")
     PostView update(@AuthenticationPrincipal String deviceId, @PathVariable String id, @Valid @RequestBody PostInput in) {
+        VerifiedDevice.require(devices, deviceId);
         return save(own(id, deviceId), in);
     }
 
@@ -125,6 +130,7 @@ public class ServiceController {
     @PatchMapping("/{id}/availability")
     PostView availability(@AuthenticationPrincipal String deviceId, @PathVariable String id,
                           @Valid @RequestBody AvailabilityInput in) {
+        VerifiedDevice.require(devices, deviceId);
         ServicePost post = own(id, deviceId);
         post.available = in.available();
         return PostView.of(posts.save(post), null);
@@ -133,6 +139,7 @@ public class ServiceController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal String deviceId, @PathVariable String id) {
+        VerifiedDevice.require(devices, deviceId);
         posts.delete(own(id, deviceId));
     }
 
