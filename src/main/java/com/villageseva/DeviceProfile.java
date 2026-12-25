@@ -21,8 +21,4 @@ public class DeviceProfile {
     @Column(length = 100)
     public String landmark = "";
 
-    /** Persist only against the exact device/account; never merge profile data by phone implicitly. */
-    void saveNew(DeviceRepo ignored) {
-        // Persistence is handled by ProfileRepo when the profile endpoint is used.
-    }
 }
