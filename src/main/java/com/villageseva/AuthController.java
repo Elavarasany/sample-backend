@@ -37,7 +37,8 @@ public class AuthController {
             @NotBlank @Pattern(regexp = "^[0-9]{6}$") String code) {}
     public record PasswordInput(
             @NotBlank @Pattern(regexp = "^\\+91[6-9][0-9]{9}$") String phoneNumber,
-            @NotBlank @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters") String password) {}
+            @NotBlank @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters") String password,
+            @Size(max = 40) String name, @Size(max = 60) String village, @Size(max = 100) String landmark) {}
     public record LoginInput(
             @NotBlank @Pattern(regexp = "^\\+91[6-9][0-9]{9}$") String phoneNumber,
             @NotBlank String password) {}
@@ -80,6 +81,15 @@ public class AuthController {
         }
         device.passwordHash = passwords.encode(in.password());
         Device saved = devices.save(device);
+        if ((in.name() != null && !in.name().isBlank()) || (in.village() != null && !in.village().isBlank())
+                || (in.landmark() != null && !in.landmark().isBlank())) {
+            DeviceProfile profile = new DeviceProfile();
+            profile.deviceId = saved.id;
+            profile.name = in.name() == null ? "" : in.name().trim();
+            profile.village = in.village() == null ? "" : in.village().trim();
+            profile.landmark = in.landmark() == null ? "" : in.landmark().trim();
+            profile.saveNew(devices);
+        }
         return session(saved);
     }
 
@@ -114,7 +124,8 @@ public class AuthController {
         }
         otps.consumeVerified(in.phoneNumber(), "RESET");
         device.passwordHash = passwords.encode(in.password());
-        return session(devices.save(device));
+        devices.save(device);
+        return Map.of("message", "Password reset successfully");
     }
 
     private Map<String, String> session(Device device) {
