@@ -20,13 +20,15 @@ public class AuthController {
     private final DeviceRepo devices;
     private final PhoneOtpService otps;
     private final JwtService jwt;
+    private final ProfileRepo profiles;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final SecureRandom random = new SecureRandom();
 
-    public AuthController(DeviceRepo devices, PhoneOtpService otps, JwtService jwt) {
+    public AuthController(DeviceRepo devices, PhoneOtpService otps, JwtService jwt, ProfileRepo profiles) {
         this.devices = devices;
         this.otps = otps;
         this.jwt = jwt;
+        this.profiles = profiles;
     }
 
     public record PhoneInput(
@@ -83,12 +85,14 @@ public class AuthController {
         Device saved = devices.save(device);
         if ((in.name() != null && !in.name().isBlank()) || (in.village() != null && !in.village().isBlank())
                 || (in.landmark() != null && !in.landmark().isBlank())) {
-            DeviceProfile profile = new DeviceProfile();
-            profile.deviceId = saved.id;
-            profile.name = in.name() == null ? "" : in.name().trim();
-            profile.village = in.village() == null ? "" : in.village().trim();
-            profile.landmark = in.landmark() == null ? "" : in.landmark().trim();
-            profile.saveNew(devices);
+            if (!profiles.existsById(saved.id)) {
+                DeviceProfile profile = new DeviceProfile();
+                profile.deviceId = saved.id;
+                profile.name = in.name() == null ? "" : in.name().trim();
+                profile.village = in.village() == null ? "" : in.village().trim();
+                profile.landmark = in.landmark() == null ? "" : in.landmark().trim();
+                profiles.save(profile);
+            }
         }
         return session(saved);
     }
