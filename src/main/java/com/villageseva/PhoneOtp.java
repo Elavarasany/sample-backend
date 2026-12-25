@@ -27,4 +27,12 @@ public class PhoneOtp {
 
     @Column(nullable = false)
     public int attempts;
+
+    @Column(length = 20)
+    public String purpose;
+
+    @Column(length = 20)
+    public String verifiedPurpose;
+
+    public Instant verifiedAt;
 }
