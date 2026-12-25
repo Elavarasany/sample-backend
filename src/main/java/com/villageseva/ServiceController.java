@@ -44,8 +44,15 @@ public class ServiceController {
                            String village, Double lat, Double lng, BigDecimal price, String unit, String about,
                            boolean available, Double distanceKm, String imageUrl) {
         static PostView of(ServicePost p, Double km) {
+            return new PostView(p.id, p.category, p.title, p.providerName, p.phone, p.village,
+                    approximate(p.lat), approximate(p.lng), p.price, p.unit, p.about, p.available, km, p.imageUrl);
+        }
+        static PostView owner(ServicePost p) {
             return new PostView(p.id, p.category, p.title, p.providerName, p.phone, p.village, p.lat, p.lng,
-                    p.price, p.unit, p.about, p.available, km, p.imageUrl);
+                    p.price, p.unit, p.about, p.available, null, p.imageUrl);
+        }
+        private static Double approximate(Double coordinate) {
+            return coordinate == null ? null : Math.round(coordinate * 1000.0) / 1000.0;
         }
     }
 
@@ -105,7 +112,7 @@ public class ServiceController {
     @GetMapping("/mine")
     List<PostView> mine(@AuthenticationPrincipal String deviceId) {
         VerifiedDevice.require(devices, deviceId);
-        return posts.findByDeviceIdOrderByCreatedAtDesc(deviceId).stream().map(p -> PostView.of(p, null)).toList();
+        return posts.findByDeviceIdOrderByCreatedAtDesc(deviceId).stream().map(PostView::owner).toList();
     }
 
     @PostMapping
@@ -133,7 +140,7 @@ public class ServiceController {
         VerifiedDevice.require(devices, deviceId);
         ServicePost post = own(id, deviceId);
         post.available = in.available();
-        return PostView.of(posts.save(post), null);
+        return PostView.owner(posts.save(post));
     }
 
     @DeleteMapping("/{id}")
@@ -178,7 +185,7 @@ public class ServiceController {
         p.about = in.about();
         p.imageUrl = in.imageUrl();
         p.available = in.available() == null || in.available();
-        return PostView.of(posts.save(p), null);
+        return PostView.owner(posts.save(p));
     }
 
     private static void validatePosition(Double lat, Double lng) {
