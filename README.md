@@ -38,3 +38,12 @@ Set `IMAGEKIT_PRIVATE_KEY` in the backend environment to enable uploads. Obtain 
 In android/app/src/main/AndroidManifest.xml add ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION permissions.
 In Android Studio: Build > Generate Signed App Bundle / APK. Keep the keystore file safe; updates need the same one.
 After any front-end change: `npm run build && npx cap sync`, raise versionCode, rebuild.
+
+## Mobile OTP authentication
+
+Set `TEXTBEE_API_KEY` in the Render service environment. The key stays on the backend. The Android device registered with TextBee must be online and have SMS permission and an active SIM.
+
+- `POST /api/auth/otp/send` — JSON body: `{ "phoneNumber": "+919876543210" }`
+- `POST /api/auth/otp/verify` — JSON body: `{ "phoneNumber": "+919876543210", "code": "123456" }`
+
+Codes expire after five minutes. Requests are limited to five per phone per hour, with a 60-second resend delay and five verification attempts. A verified phone is linked to the current device token when possible; otherwise a phone-linked device is created. Existing device-token authentication remains supported.
