@@ -18,11 +18,13 @@ public class RequestController {
     private final RequestRepo requests;
     private final PostRepo posts;
     private final RequestEvents events;
+    private final DeviceRepo devices;
 
-    public RequestController(RequestRepo requests, PostRepo posts, RequestEvents events) {
+    public RequestController(RequestRepo requests, PostRepo posts, RequestEvents events, DeviceRepo devices) {
         this.requests = requests;
         this.posts = posts;
         this.events = events;
+        this.devices = devices;
     }
 
     public record RequestInput(
@@ -48,6 +50,7 @@ public class RequestController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     RequestView create(@AuthenticationPrincipal String deviceId, @Valid @RequestBody RequestInput in) {
+        VerifiedDevice.require(devices, deviceId);
         if (requests.countByCustomerDeviceIdAndStatus(deviceId, Status.PENDING) >= 20)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Too many pending requests");
         ServicePost p = posts.findById(in.postId()).filter(x -> x.available && !x.hidden)
@@ -77,11 +80,13 @@ public class RequestController {
 
     @GetMapping("/sent")
     List<RequestView> sent(@AuthenticationPrincipal String deviceId) {
+        VerifiedDevice.require(devices, deviceId);
         return requests.findTop100ByCustomerDeviceIdOrderByCreatedAtDesc(deviceId).stream().map(RequestView::of).toList();
     }
 
     @GetMapping("/incoming")
     List<RequestView> incoming(@AuthenticationPrincipal String deviceId) {
+        VerifiedDevice.require(devices, deviceId);
         return requests.findTop100ByProviderDeviceIdOrderByCreatedAtDesc(deviceId).stream().map(RequestView::of).toList();
     }
 
@@ -89,6 +94,7 @@ public class RequestController {
     @PatchMapping("/{id}")
     RequestView status(@AuthenticationPrincipal String deviceId, @PathVariable String id,
                        @Valid @RequestBody StatusInput in) {
+        VerifiedDevice.require(devices, deviceId);
         ServiceRequest r = requests.findById(id)
                 .filter(x -> deviceId.equals(x.providerDeviceId) || deviceId.equals(x.customerDeviceId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
